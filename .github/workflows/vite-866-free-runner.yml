@@ -1,0 +1,48 @@
+name: Vite #866 free runner proof
+
+on:
+  push:
+    branches:
+      - proof/vite-866-free-runner
+
+permissions:
+  contents: read
+
+jobs:
+  archive-and-link-restore:
+    name: Archive and link restore (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-2022
+          - platform: macos-arm64
+            os: macos-15
+          - platform: macos-x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert isolated proof commit and check out exact candidate
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD^)" = "ea28ce796d161f9ea04710101555de202db973ff"
+          test "$(git ls-files .github/workflows)" = ".github/workflows/vite-866-free-runner.yml"
+          git checkout --detach ea28ce796d161f9ea04710101555de202db973ff
+          test "$(git rev-parse HEAD)" = "ea28ce796d161f9ea04710101555de202db973ff"
+      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+        with:
+          save-cache: false
+      - name: Run archive restoration tests
+        run: cargo test -p vt session::cache::archive::tests
+      - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
+      - name: Install Nitro fixture dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Rebuild fixture runtime binaries
+        run: pnpm --filter vite-task-tools rebuild --pending
+      - name: Run Nitro link restoration fixtures
+        run: cargo test -p vt_bin --test e2e_snapshots nitro_build_cache -- --ignored
